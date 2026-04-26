@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OMNI PLANNER+ · rollover · sinking funds · subscriptions · backup</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  * { border-radius: 0 !important; }
+  body { background: #ece6df; font-family: 'SF Mono', 'Courier New', monospace; }
+  .paper { background: #fffdf9; border: 1px solid #cfc3b6; }
+  .btn-plain { background: #eae1d7; border: 1px solid #bfb0a0; padding: 6px 14px; font-size: 12px; cursor: pointer; }
+  .btn-plain:hover { background: #dfd3c6; }
+  .btn-primary { background: #d8cdbf; border: 1px solid #b09f8e; }
+  .btn-primary:hover { background: #ccbfae; }
+  .deadline-urgent { background: #f0e0d8; border-left: 3px solid #b55a3a; }
+  .deadline-soon { background: #f0e8d8; border-left: 3px solid #c99a3a; }
+  .income-positive { color: #2d6a4f; }
+  .page-tab { border-bottom: 2px solid transparent; cursor: pointer; }
+  .page-tab.active { border-bottom-color: #8e7a66; background: #f5f0ea; }
+  input, textarea, select { background: #fffefa; border: 1px solid #cdbfb0; padding: 8px 10px; font-size: 12px; font-family: monospace; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: #8e7a66; }
+  table td, table th { border: 1px solid #e2d7ce; padding: 8px; vertical-align: top; font-size: 12px; }
+  th { background: #f0e9e2; font-weight: normal; }
+  .stat-number { font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+  .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 11px; }
+  .calendar-day { padding: 6px 2px; border: 1px solid #e2d7ce; background: #fffefa; }
+  .calendar-day.has-bill { background: #f0e8d8; font-weight: bold; }
+</style>
+</head>
+<body class="p-5">
+
+<div class="max-w-7xl mx-auto">
+
+  <div class="flex flex-wrap justify-between items-end mb-5 pb-2 border-b border-[#cfc3b6]">
+    <div>
+      <h1 class="text-2xl font-normal tracking-tight">omni planner+</h1>
+      <div class="flex gap-3 mt-1 text-[11px] text-[#7f6e5d]">
+        <span>● rollover surplus</span>
+        <span>● sinking funds</span>
+        <span>● subscriptions</span>
+        <span>● backup/restore</span>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button id="backupBtn" class="btn-plain text-xs">💾 backup all</button>
+      <input type="file" id="restoreFile" accept=".json" style="display:none" />
+      <button id="restoreBtn" class="btn-plain text-xs">📂 restore backup</button>
+      <div class="text-right ml-4"><div class="text-[11px] text-[#7f6e5d]">system month</div><div class="text-sm font-mono" id="systemMonthDisplay"></div></div>
+    </div>
+  </div>
+
+  <div class="flex gap-2 mb-5">
+    <button id="personalPageBtn" class="page-tab px-6 py-2 text-sm font-medium active">👤 personal</button>
+    <button id="businessPageBtn" class="page-tab px-6 py-2 text-sm font-medium">🏢 business</button>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- PERSONAL PAGE -->
+  <!-- ================================================================ -->
+  <div id="personalPage" class="page-content">
+    <!-- income + rollover -->
+    <div class="paper p-4 mb-5">
+      <div class="flex justify-between items-center mb-3">
+        <div class="text-xs font-medium">💰 personal income streams + rollover</div>
+        <button id="personalAddIncomeBtn" class="btn-plain text-xs">+ add income</button>
+      </div>
+      <div id="personalIncomeList" class="space-y-2 max-h-48 overflow-y-auto"></div>
+      <div class="mt-3 pt-2 border-t border-[#e2d7ce] flex justify-between text-sm">
+        <span>total monthly income:</span>
+        <span class="font-bold stat-number income-positive" id="personalTotalIncome">0.00</span>
+      </div>
+      <div class="text-[10px] text-[#8e7a66] mt-1">* includes previous month's surplus as rollover credit</div>
+    </div>
+
+    <!-- sinking funds -->
+    <div class="paper p-4 mb-5">
+      <div class="flex justify-between items-center">
+        <div class="text-xs font-medium">🏦 sinking funds · savings goals</div>
+        <button id="personalAddSinkingBtn" class="btn-plain text-xs">+ add goal</button>
+      </div>
+      <div id="personalSinkingList" class="space-y-2 mt-2 max-h-40 overflow-y-auto"></div>
+    </div>
+
+    <!-- subscription manager -->
+    <div class="paper p-4 mb-5">
+      <div class="flex justify-between items-center">
+        <div class="text-xs font-medium">📺 subscription manager</div>
+        <button id="personalAddSubBtn" class="btn-plain text-xs">+ add subscription</button>
+      </div>
+      <div id="personalSubList" class="space-y-2 mt-2 max-h-40 overflow-y-auto"></div>
+      <div class="mt-2 pt-2 border-t text-sm flex justify-between"><span>total subscriptions / month:</span><span id="personalSubTotal" class="font-bold">0.00</span></div>
+    </div>
+
+    <!-- wants target -->
+    <div class="paper p-4 mb-5">
+      <div class="text-xs font-medium mb-2">🎯 personal wants target</div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div><label class="text-[11px] text-[#7f6e5d] block mb-1">target wants amount (monthly)</label><input type="number" id="personalWantsAmount" class="w-full" placeholder="0.00" step="100"></div>
+        <div><label class="text-[11px] text-[#7f6e5d] block mb-1">target wants % of expenses</label><input type="number" id="personalWantsPercent" class="w-full" placeholder="30" step="5" min="0" max="100"></div>
+        <div class="flex items-end"><button id="personalApplyTargetBtn" class="btn-primary w-full py-2 text-sm">apply target</button></div>
+      </div>
+    </div>
+
+    <!-- month selector -->
+    <div class="paper p-4 mb-5 flex flex-wrap gap-3 items-end justify-between">
+      <div class="flex-1 min-w-[200px]"><label class="text-[11px] uppercase tracking-wide text-[#7f6e5d] block mb-1">planning month</label><input type="month" id="personalMonth" class="w-full"></div>
+      <div class="flex gap-2"><button id="personalJumpToCurrent" class="btn-plain text-xs">📍 current</button><button id="personalProjectForward" class="btn-plain text-xs">🔮 project 3 months</button></div>
+    </div>
+
+    <!-- KPI cards -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">total income</div><div class="text-xl stat-number income-positive" id="personalKpiIncome">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">total expenses</div><div class="text-xl stat-number" id="personalKpiExpenses">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">surplus/deficit</div><div class="text-xl stat-number" id="personalKpiSurplus">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">needs total</div><div class="text-xl stat-number" id="personalNeedsTotal">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">wants actual</div><div class="text-xl stat-number" id="personalWantsActual">0.00</div></div>
+    </div>
+
+    <!-- expenditure entry + ledger -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
+      <div class="paper p-4">
+        <div class="flex gap-2 mb-4"><button id="personalNeedsBtn" class="flex-1 btn-plain text-sm py-1.5">needs</button><button id="personalWantsBtn" class="flex-1 btn-plain text-sm py-1.5">wants</button></div>
+        <div class="mb-3 text-xs">active: <span id="personalActiveType" class="font-bold">needs</span></div>
+        <input type="text" id="personalEntryTitle" placeholder="title" class="w-full mb-2 text-sm">
+        <textarea id="personalEntryNotes" rows="2" placeholder="notes" class="w-full mb-2 text-sm"></textarea>
+        <input type="number" id="personalEntryAmount" placeholder="amount" class="w-full mb-2 text-sm">
+        <div class="mb-3"><label class="text-[11px] text-[#7f6e5d] block mb-1">deadline (months from now)</label><input type="number" id="personalDeadlineMonths" class="w-full text-sm" min="0" step="1" value="0"></div>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="personalRecurrence" value="monthly" id="personalMonthlyRadio" checked> <span>monthly</span></label>
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="personalRecurrence" value="yearly" id="personalYearlyRadio"> <span>yearly</span></label>
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="personalRecurrence" value="onetime" id="personalOnetimeRadio"> <span>one-time</span></label>
+        </div>
+        <label class="flex items-center gap-2 mb-3 text-xs"><input type="checkbox" id="personalPostponeCheck"> <span>postpone this month</span></label>
+        <button id="personalCommitBtn" class="w-full btn-primary py-2 text-sm">add / update</button>
+        <button id="personalAbortBtn" class="w-full text-[11px] text-[#8e7a66] mt-2 text-left">cancel edit</button>
+      </div>
+      <div class="lg:col-span-2 paper p-4">
+        <div class="flex justify-between items-center mb-3 pb-1 border-b border-[#e2d7ce]">
+          <span class="text-xs">personal ledger · <span id="personalEntryCount">0</span> entries</span>
+          <div class="flex gap-2"><button id="personalExportCsv" class="btn-plain text-[11px] py-0.5 px-2">csv</button></div>
+        </div>
+        <div class="overflow-x-auto max-h-[400px] overflow-y-auto"><table class="w-full text-sm"><thead><tr><th>name</th><th>notes</th><th class="text-right">amount</th><th>deadline</th><th>type</th><th>status</th><th class="text-center">action</th></tr></thead><tbody id="personalLedgerBody"></tbody></table></div>
+        <div class="grid grid-cols-4 gap-3 mt-4 pt-3 border-t border-[#e2d7ce]">
+          <div><span class="text-[11px] text-[#7f6e5d]">needs total</span><div id="personalNeedsSum" class="text-base stat-number">0.00</div></div>
+          <div><span class="text-[11px] text-[#7f6e5d]">wants total</span><div id="personalWantsSum" class="text-base stat-number">0.00</div></div>
+          <div><span class="text-[11px] text-[#7f6e5d]">expenses total</span><div id="personalCombinedSum" class="text-base stat-number">0.00</div></div>
+          <div><span class="text-[11px] text-[#7f6e5d]">postponed</span><div id="personalPostponedSum" class="text-base stat-number">0.00</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- deadlines + calendar -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+      <div class="paper p-4"><div class="text-xs font-medium mb-2">⏰ upcoming deadlines</div><div id="personalDeadlineAlert" class="text-sm space-y-2 max-h-48 overflow-y-auto"></div></div>
+      <div class="paper p-4"><div class="text-xs font-medium mb-2">📅 recurring bill calendar</div><div id="personalCalendar" class="calendar-grid"></div><div class="text-[10px] text-[#8e7a66] mt-2">● bold = potential bill day</div></div>
+    </div>
+
+    <!-- charts -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+      <div class="paper p-4"><div class="text-xs mb-2">allocation pie</div><canvas id="personalPieChart" height="200"></canvas></div>
+      <div class="paper p-4"><div class="text-xs mb-2">wants trend vs target</div><canvas id="personalTrendChart" height="200"></canvas></div>
+    </div>
+
+    <!-- action buttons -->
+    <div class="paper p-4 flex flex-wrap justify-between items-center gap-3">
+      <button id="personalPdfBtn" class="btn-primary py-2 px-5 text-sm">pdf statement</button>
+      <button id="personalResetTargetBtn" class="btn-plain text-sm">reset target</button>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- BUSINESS PAGE -->
+  <!-- ================================================================ -->
+  <div id="businessPage" class="page-content" style="display: none;">
+    <div class="paper p-4 mb-5"><div class="text-xs text-[#7f6e5d] mb-2">business entity</div><div class="flex flex-wrap gap-2 items-center"><div id="businessSelector" class="flex flex-wrap gap-1 flex-1"></div><button id="businessAddBtn" class="btn-plain text-xs">+ new</button><button id="businessRenameBtn" class="btn-plain text-xs">rename</button><button id="businessDeleteBtn" class="btn-plain text-xs">delete</button></div></div>
+    <div class="paper p-4 mb-5"><div class="flex justify-between items-center mb-3"><div class="text-xs font-medium">💰 income + rollover · <span id="currentBusinessLabel">—</span></div><button id="businessAddIncomeBtn" class="btn-plain text-xs">+ add income</button></div><div id="businessIncomeList" class="space-y-2 max-h-48 overflow-y-auto"></div><div class="mt-3 pt-2 border-t flex justify-between text-sm"><span>total monthly income:</span><span class="font-bold income-positive" id="businessTotalIncome">0.00</span></div></div>
+    <div class="paper p-4 mb-5"><div class="text-xs font-medium mb-2">🎯 wants target · <span id="businessTargetLabel">—</span></div><div class="grid grid-cols-1 md:grid-cols-3 gap-4"><div><label class="text-[11px] block mb-1">target wants amount</label><input type="number" id="businessWantsAmount" class="w-full"></div><div><label class="text-[11px] block mb-1">target % of expenses</label><input type="number" id="businessWantsPercent" class="w-full" placeholder="30"></div><div class="flex items-end"><button id="businessApplyTargetBtn" class="btn-primary w-full py-2 text-sm">apply</button></div></div></div>
+    <div class="paper p-4 mb-5 flex flex-wrap gap-3 items-end justify-between"><div class="flex-1"><label class="text-[11px] uppercase block mb-1">planning month</label><input type="month" id="businessMonth" class="w-full"></div><div class="flex gap-2"><button id="businessJumpToCurrent" class="btn-plain text-xs">📍 current</button></div></div>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">total income</div><div class="text-xl" id="businessKpiIncome">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">total expenses</div><div class="text-xl" id="businessKpiExpenses">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">surplus/deficit</div><div class="text-xl" id="businessKpiSurplus">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">needs total</div><div class="text-xl" id="businessNeedsTotal">0.00</div></div>
+      <div class="paper p-3"><div class="text-[11px] text-[#7f6e5d]">wants actual</div><div class="text-xl" id="businessWantsActual">0.00</div></div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
+      <div class="paper p-4">
+        <div class="flex gap-2 mb-4"><button id="businessNeedsBtn" class="flex-1 btn-plain text-sm">needs</button><button id="businessWantsBtn" class="flex-1 btn-plain text-sm">wants</button></div>
+        <div class="mb-3 text-xs">active: <span id="businessActiveType">needs</span></div>
+        <input type="text" id="businessEntryTitle" placeholder="title" class="w-full mb-2 text-sm">
+        <textarea id="businessEntryNotes" rows="2" placeholder="notes" class="w-full mb-2 text-sm"></textarea>
+        <input type="number" id="businessEntryAmount" placeholder="amount" class="w-full mb-2 text-sm">
+        <div class="mb-3"><label class="text-[11px] block mb-1">deadline (months)</label><input type="number" id="businessDeadlineMonths" class="w-full text-sm" min="0" value="0"></div>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="businessRecurrence" value="monthly" id="businessMonthlyRadio" checked> monthly</label>
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="businessRecurrence" value="yearly" id="businessYearlyRadio"> yearly</label>
+          <label class="text-xs flex items-center gap-1"><input type="radio" name="businessRecurrence" value="onetime" id="businessOnetimeRadio"> one-time</label>
+        </div>
+        <label class="flex items-center gap-2 mb-3 text-xs"><input type="checkbox" id="businessPostponeCheck"> postpone</label>
+        <button id="businessCommitBtn" class="w-full btn-primary py-2 text-sm">add / update</button>
+        <button id="businessAbortBtn" class="w-full text-[11px] mt-2 text-left">cancel edit</button>
+      </div>
+      <div class="lg:col-span-2 paper p-4">
+        <div class="flex justify-between mb-3"><span>ledger · <span id="businessEntryCount">0</span> entries</span><button id="businessExportCsv" class="btn-plain text-[11px]">csv</button></div>
+        <div class="overflow-x-auto max-h-[400px] overflow-y-auto"><table class="w-full text-sm"><thead><tr><th>name</th><th>notes</th><th class="text-right">amount</th><th>deadline</th><th>status</th><th class="text-center">action</th></tr></thead><tbody id="businessLedgerBody"></tbody></table></div>
+        <div class="grid grid-cols-3 gap-3 mt-4 pt-3 border-t"><div><span class="text-[11px]">needs</span><div id="businessNeedsSum">0.00</div></div><div><span class="text-[11px]">wants</span><div id="businessWantsSum">0.00</div></div><div><span class="text-[11px]">postponed</span><div id="businessPostponedSum">0.00</div></div></div>
+      </div>
+    </div>
+    <div class="paper p-4"><div class="text-xs mb-2">business allocation pie</div><canvas id="businessPieChart" height="200"></canvas></div>
+  </div>
+</div>
+
+<script>
+  // ==================== HELPERS ====================
+  function getSystemMonth() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
+  function addMonths(dateStr, months) { const [y,m] = dateStr.split("-").map(Number); let ny=y, nm=m+months; while(nm>12){ny++;nm-=12;} return `${ny}-${String(nm).padStart(2,'0')}`; }
+  function monthsBetween(from, to) { const [y1,m1]=from.split("-").map(Number); const [y2,m2]=to.split("-").map(Number); return (y2-y1)*12+(m2-m1); }
+  function escapeHtml(str) { return String(str).replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+  // ==================== PERSONAL DB ====================
+  const PersonalDB = {
+    name: "PersonalFinanceDBPlus", version: 2, db: null,
+    async open() { return new Promise((resolve, reject) => { const req = indexedDB.open(this.name, this.version); req.onerror = () => reject(req.error); req.onsuccess = () => { this.db = req.result; resolve(); }; req.onupgradeneeded = (e) => { const db = e.target.result; if(!db.objectStoreNames.contains("expenditures")) db.createObjectStore("expenditures", { keyPath: "id", autoIncrement: true }).createIndex("month", "month"); if(!db.objectStoreNames.contains("income")) db.createObjectStore("income", { keyPath: "id", autoIncrement: true }); if(!db.objectStoreNames.contains("sinking")) db.createObjectStore("sinking", { keyPath: "id", autoIncrement: true }); if(!db.objectStoreNames.contains("subscriptions")) db.createObjectStore("subscriptions", { keyPath: "id", autoIncrement: true }); }; }); },
+    async getExpenditures(month) { const tx = this.db.transaction("expenditures", "readonly"); const index = tx.objectStore("expenditures").index("month"); const range = IDBKeyRange.only(month); return new Promise(resolve => { const data = []; index.openCursor(range).onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async getAllExpenditures() { const tx = this.db.transaction("expenditures", "readonly"); return new Promise(resolve => { const data = []; tx.objectStore("expenditures").openCursor().onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveExpenditure(entry) { const tx = this.db.transaction("expenditures", "readwrite"); const store = tx.objectStore("expenditures"); if(entry.id) await store.put(entry); else await store.add(entry); return tx.complete; },
+    async deleteExpenditure(id) { const tx = this.db.transaction("expenditures", "readwrite"); tx.objectStore("expenditures").delete(id); return tx.complete; },
+    async getIncome() { const tx = this.db.transaction("income", "readonly"); return new Promise(resolve => { const data = []; tx.objectStore("income").openCursor().onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveIncome(stream) { const tx = this.db.transaction("income", "readwrite"); const store = tx.objectStore("income"); if(stream.id) await store.put(stream); else await store.add(stream); return tx.complete; },
+    async deleteIncome(id) { const tx = this.db.transaction("income", "readwrite"); tx.objectStore("income").delete(id); return tx.complete; },
+    async getSinking() { const tx = this.db.transaction("sinking", "readonly"); return new Promise(resolve => { const data = []; tx.objectStore("sinking").openCursor().onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveSinking(fund) { const tx = this.db.transaction("sinking", "readwrite"); const store = tx.objectStore("sinking"); if(fund.id) await store.put(fund); else await store.add(fund); return tx.complete; },
+    async deleteSinking(id) { const tx = this.db.transaction("sinking", "readwrite"); tx.objectStore("sinking").delete(id); return tx.complete; },
+    async getSubscriptions() { const tx = this.db.transaction("subscriptions", "readonly"); return new Promise(resolve => { const data = []; tx.objectStore("subscriptions").openCursor().onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveSubscription(sub) { const tx = this.db.transaction("subscriptions", "readwrite"); const store = tx.objectStore("subscriptions"); if(sub.id) await store.put(sub); else await store.add(sub); return tx.complete; },
+    async deleteSubscription(id) { const tx = this.db.transaction("subscriptions", "readwrite"); tx.objectStore("subscriptions").delete(id); return tx.complete; }
+  };
+
+  // ==================== BUSINESS DB ====================
+  const BusinessDB = {
+    name: "BusinessFinanceDBPlus", version: 2, db: null, currentBusiness: "main",
+    async open() { return new Promise((resolve, reject) => { const req = indexedDB.open(this.name, this.version); req.onerror = () => reject(req.error); req.onsuccess = () => { this.db = req.result; resolve(); }; req.onupgradeneeded = (e) => { const db = e.target.result; if(!db.objectStoreNames.contains("expenditures")) db.createObjectStore("expenditures", { keyPath: "id", autoIncrement: true }).createIndex("business_month", ["business","month"]); if(!db.objectStoreNames.contains("income")) db.createObjectStore("income", { keyPath: "id", autoIncrement: true }).createIndex("business", "business"); if(!db.objectStoreNames.contains("businesses")) db.createObjectStore("businesses", { keyPath: "name" }); }; }); },
+    async getBusinesses() { const tx = this.db.transaction("businesses", "readonly"); return new Promise(resolve => { const data = []; tx.objectStore("businesses").openCursor().onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value.name); c.continue(); } else { if(data.length===0) data.push("main"); resolve(data); } }; }); },
+    async addBusiness(name) { const tx = this.db.transaction("businesses", "readwrite"); tx.objectStore("businesses").put({ name }); return tx.complete; },
+    async deleteBusiness(name) { if(name==="main") return; const tx = this.db.transaction(["businesses","expenditures","income"], "readwrite"); tx.objectStore("businesses").delete(name); const expStore = tx.objectStore("expenditures"); const incStore = tx.objectStore("income"); const toDelExp = []; await new Promise(resolve => { expStore.index("business_month").openCursor(IDBKeyRange.only(name)).onsuccess = e => { const c = e.target.result; if(c) { toDelExp.push(c.primaryKey); c.continue(); } else resolve(); }; }); for(let id of toDelExp) expStore.delete(id); const toDelInc = []; await new Promise(resolve => { incStore.index("business").openCursor(IDBKeyRange.only(name)).onsuccess = e => { const c = e.target.result; if(c) { toDelInc.push(c.primaryKey); c.continue(); } else resolve(); }; }); for(let id of toDelInc) incStore.delete(id); return tx.complete; },
+    async renameBusiness(oldName, newName) { if(oldName===newName) return; const tx = this.db.transaction(["businesses","expenditures","income"], "readwrite"); tx.objectStore("businesses").delete(oldName); tx.objectStore("businesses").put({ name: newName }); const expStore = tx.objectStore("expenditures"); const incStore = tx.objectStore("income"); const toUpdate = []; await new Promise(resolve => { expStore.index("business_month").openCursor(IDBKeyRange.only(oldName)).onsuccess = e => { const c = e.target.result; if(c) { toUpdate.push(c.value); c.continue(); } else resolve(); }; }); for(let e of toUpdate) { e.business = newName; expStore.put(e); } const toUpdateInc = []; await new Promise(resolve => { incStore.index("business").openCursor(IDBKeyRange.only(oldName)).onsuccess = e => { const c = e.target.result; if(c) { toUpdateInc.push(c.value); c.continue(); } else resolve(); }; }); for(let i of toUpdateInc) { i.business = newName; incStore.put(i); } return tx.complete; },
+    async getExpenditures(business, month) { const tx = this.db.transaction("expenditures", "readonly"); const index = tx.objectStore("expenditures").index("business_month"); const range = IDBKeyRange.only([business, month]); return new Promise(resolve => { const data = []; index.openCursor(range).onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async getAllExpenditures(business) { const tx = this.db.transaction("expenditures", "readonly"); const index = tx.objectStore("expenditures").index("business_month"); const range = IDBKeyRange.only(business); return new Promise(resolve => { const data = []; index.openCursor(range).onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveExpenditure(entry) { const tx = this.db.transaction("expenditures", "readwrite"); const store = tx.objectStore("expenditures"); if(entry.id) await store.put(entry); else await store.add(entry); return tx.complete; },
+    async deleteExpenditure(id) { const tx = this.db.transaction("expenditures", "readwrite"); tx.objectStore("expenditures").delete(id); return tx.complete; },
+    async getIncome(business) { const tx = this.db.transaction("income", "readonly"); const index = tx.objectStore("income").index("business"); const range = IDBKeyRange.only(business); return new Promise(resolve => { const data = []; index.openCursor(range).onsuccess = e => { const c = e.target.result; if(c) { data.push(c.value); c.continue(); } else resolve(data); }; }); },
+    async saveIncome(stream) { const tx = this.db.transaction("income", "readwrite"); const store = tx.objectStore("income"); if(stream.id) await store.put(stream); else await store.add(stream); return tx.complete; },
+    async deleteIncome(id) { const tx = this.db.transaction("income", "readwrite"); tx.objectStore("income").delete(id); return tx.complete; }
+  };
+
+  // ==================== PERSONAL RENDER & ACTIONS ====================
+  let personalEditId = null, personalActiveType = "needs";
+  let personalTargetAmount = parseFloat(localStorage.getItem("personalTargetAmount")) || 0;
+  let personalTargetPercent = parseFloat(localStorage.getItem("personalTargetPercent")) || 30;
+  let personalPieChart = null, personalTrendChart = null;
+
+  async function getPersonalRolloverIncome(currentMonth) {
+    const prevMonth = addMonths(currentMonth, -1);
+    const prevExp = await PersonalDB.getExpenditures(prevMonth);
+    const prevInc = await PersonalDB.getIncome();
+    const prevIncTotal = prevInc.reduce((s,i)=>s+i.amount,0);
+    const prevExpTotal = prevExp.filter(e=>!e.postponed).reduce((s,e)=>s+e.amount,0);
+    return Math.max(0, prevIncTotal - prevExpTotal);
+  }
+
+  async function personalRender() {
+    const month = document.getElementById("personalMonth").value || getSystemMonth();
+    const expenditures = await PersonalDB.getExpenditures(month);
+    let incomeStreams = await PersonalDB.getIncome();
+    const rollover = await getPersonalRolloverIncome(month);
+    if(rollover > 0) incomeStreams = [...incomeStreams, { name: "Rollover Credit", method: "prev surplus", amount: rollover, id: "rollover" }];
+    document.getElementById("personalIncomeList").innerHTML = incomeStreams.map(s => `<div class="flex justify-between text-xs border-b py-1"><span>${escapeHtml(s.name)} (${s.method})</span><span>$${s.amount.toFixed(2)}</span><button class="btn-plain text-[10px] px-2" onclick="personalDeleteIncome(${s.id})">del</button></div>`).join("");
+    const incomeTotal = incomeStreams.reduce((s,i)=>s+i.amount,0);
+    const needsEntries = expenditures.filter(e => e.type === "needs" && !e.postponed);
+    const wantsEntries = expenditures.filter(e => e.type === "wants" && !e.postponed);
+    const totalNeeds = needsEntries.reduce((s,i)=>s+i.amount,0);
+    const totalWants = wantsEntries.reduce((s,i)=>s+i.amount,0);
+    const totalExpenses = totalNeeds + totalWants;
+    const postponedTotal = expenditures.filter(e=>e.postponed).reduce((s,e)=>s+e.amount,0);
+    const surplus = incomeTotal - totalExpenses;
+    let effectiveTarget = personalTargetAmount;
+    if(personalTargetPercent > 0 && totalExpenses > 0) { const pTarget = totalExpenses * personalTargetPercent / 100; if(effectiveTarget===0 || pTarget<effectiveTarget) effectiveTarget=pTarget; }
+    document.getElementById("personalTotalIncome").innerHTML = incomeTotal.toFixed(2);
+    document.getElementById("personalKpiIncome").innerHTML = incomeTotal.toFixed(2);
+    document.getElementById("personalKpiExpenses").innerHTML = totalExpenses.toFixed(2);
+    document.getElementById("personalKpiSurplus").innerHTML = surplus.toFixed(2);
+    document.getElementById("personalNeedsTotal").innerHTML = totalNeeds.toFixed(2);
+    document.getElementById("personalWantsActual").innerHTML = totalWants.toFixed(2);
+    document.getElementById("personalNeedsSum").innerHTML = totalNeeds.toFixed(2);
+    document.getElementById("personalWantsSum").innerHTML = totalWants.toFixed(2);
+    document.getElementById("personalCombinedSum").innerHTML = totalExpenses.toFixed(2);
+    document.getElementById("personalPostponedSum").innerHTML = postponedTotal.toFixed(2);
+    const currentEntries = expenditures.filter(e => e.type === personalActiveType);
+    document.getElementById("personalEntryCount").innerHTML = currentEntries.length;
+    const tbody = document.getElementById("personalLedgerBody"); tbody.innerHTML = "";
+    if(currentEntries.length===0) tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-[#8e7a66]">— no entries —</td></tr>`;
+    else currentEntries.forEach(entry => { const row = tbody.insertRow(); row.insertCell(0).innerHTML = `<span class="font-mono">${escapeHtml(entry.name)}</span>`; row.insertCell(1).innerHTML = `<span class="text-xs">${escapeHtml(entry.desc||'')}</span>`; row.insertCell(2).innerHTML = `<span class="stat-number text-right block">${entry.amount.toFixed(2)}</span>`; row.insertCell(3).innerHTML = `<span class="text-xs">${entry.deadlineMonths ? entry.deadlineMonths+" month(s)" : "—"}</span>`; let recurBadge = entry.recurrence==="monthly" ? "⟳" : (entry.recurrence==="yearly" ? "📅" : "○"); row.insertCell(4).innerHTML = recurBadge; row.insertCell(5).innerHTML = entry.postponed ? "⏸" : "active"; row.insertCell(6).innerHTML = `<button class="btn-plain text-[11px] px-2 py-0.5 mr-1" onclick="personalEditEntry(${entry.id})">edit</button><button class="btn-plain text-[11px] px-2 py-0.5 mr-1" onclick="personalTogglePostpone(${entry.id})">⏸/▶</button><button class="btn-plain text-[11px] px-2 py-0.5" onclick="personalDeleteEntry(${entry.id})">del</button>`; });
+    const allPersonal = await PersonalDB.getAllExpenditures();
+    const alerts = []; for(let e of allPersonal) { if(!e.postponed && e.deadlineMonths && e.deadlineDueMonth) { const left = monthsBetween(month, e.deadlineDueMonth); if(left>=0 && left<=1) alerts.push({...e, left}); } }
+    document.getElementById("personalDeadlineAlert").innerHTML = alerts.length===0 ? "<div class='text-[#8e7a66] text-xs'>no deadlines</div>" : alerts.map(a=>`<div class="${a.left===0?'deadline-urgent':'deadline-soon'} p-2 text-xs flex justify-between"><strong>${escapeHtml(a.name)}</strong> ${a.amount.toFixed(2)} · due ${a.left===0?'THIS MONTH':`in ${a.left} month(s)`}</div>`).join("");
+    const yearMonth = month.split("-"); const year = parseInt(yearMonth[0]), monthNum = parseInt(yearMonth[1]); const firstDay = new Date(year, monthNum-1, 1).getDay(); const daysInMonth = new Date(year, monthNum, 0).getDate(); const recurringBills = expenditures.filter(e=>e.recurrence==="monthly" && !e.postponed); let calHtml = `<div class="calendar-grid">${["S","M","T","W","T","F","S"].map(d=>`<div class="text-[10px] font-bold">${d}</div>`).join("")}`; for(let i=0;i<firstDay;i++) calHtml+=`<div class="calendar-day"></div>`; for(let d=1;d<=daysInMonth;d++){ const hasBill = recurringBills.some(b=> b.name.toLowerCase().includes("rent")||b.name.toLowerCase().includes("mortgage")||b.name.toLowerCase().includes("utility")); calHtml+=`<div class="calendar-day ${hasBill ? 'has-bill' : ''}">${d}</div>`; } calHtml+=`</div>`; document.getElementById("personalCalendar").innerHTML = calHtml;
+    const sinkingFunds = await PersonalDB.getSinking(); document.getElementById("personalSinkingList").innerHTML = sinkingFunds.map(f=>`<div class="flex justify-between items-center text-xs border-b py-1"><span><strong>${escapeHtml(f.name)}</strong> · goal ${f.targetAmount} by ${f.targetMonth}<br><span class="text-[10px]">needs ${f.monthlyContribution.toFixed(2)}/month</span></span><button class="btn-plain text-[10px] px-2" onclick="personalAddSinkingContribution(${f.id})">+ add to needs</button><button class="btn-plain text-[10px] px-2 ml-1" onclick="personalDeleteSinking(${f.id})">del</button></div>`).join("");
+    const subs = await PersonalDB.getSubscriptions(); const subTotal = subs.reduce((s,sub)=>s+sub.amount,0); document.getElementById("personalSubTotal").innerHTML = subTotal.toFixed(2); document.getElementById("personalSubList").innerHTML = subs.map(s=>`<div class="flex justify-between items-center text-xs border-b py-1"><span>${escapeHtml(s.name)} · ${s.amount.toFixed(2)}/month</span><button class="btn-plain text-[10px] px-2" onclick="personalCancelSub(${s.id}, ${s.amount})">cancel & reallocate</button><button class="btn-plain text-[10px] px-2 ml-1" onclick="personalDeleteSub(${s.id})">del</button></div>`).join("");
+    if(personalPieChart) personalPieChart.destroy(); personalPieChart = new Chart(document.getElementById("personalPieChart"), { type: "pie", data: { labels: ["needs","wants"], datasets: [{ data: [totalNeeds,totalWants], backgroundColor: ["#b8aa98","#9e8c7a"] }] } });
+    const allExp = await PersonalDB.getAllExpenditures(); const monthsSet = [...new Set(allExp.map(e=>e.month))].sort(); const hist = []; for(let m of monthsSet) { const ws = allExp.filter(e=>e.month===m && e.type==="wants" && !e.postponed).reduce((s,e)=>s+e.amount,0); hist.push({ month: m, wants: ws }); }
+    if(personalTrendChart) personalTrendChart.destroy(); personalTrendChart = new Chart(document.getElementById("personalTrendChart"), { type: "line", data: { labels: hist.map(h=>h.month), datasets: [{ label: "actual wants", data: hist.map(h=>h.wants), borderColor: "#8e7a66" }, { label: "target", data: new Array(hist.length).fill(effectiveTarget), borderColor: "#b89a7a", borderDash: [5,5] }] } });
+  }
+
+  window.personalEditEntry = async (id) => { personalEditId = id; const tx = PersonalDB.db.transaction("expenditures", "readonly"); const e = await new Promise(resolve => { tx.objectStore("expenditures").get(id).onsuccess = r => resolve(r.result); }); if(e){ document.getElementById("personalEntryTitle").value=e.name; document.getElementById("personalEntryNotes").value=e.desc||""; document.getElementById("personalEntryAmount").value=e.amount; document.getElementById("personalDeadlineMonths").value=e.deadlineMonths||0; if(e.recurrence==="monthly") document.getElementById("personalMonthlyRadio").checked=true; else if(e.recurrence==="yearly") document.getElementById("personalYearlyRadio").checked=true; else document.getElementById("personalOnetimeRadio").checked=true; document.getElementById("personalPostponeCheck").checked=e.postponed||false; } };
+  window.personalDeleteEntry = async (id) => { await PersonalDB.deleteExpenditure(id); if(personalEditId===id) personalEditId=null; personalRender(); };
+  window.personalTogglePostpone = async (id) => { const tx = PersonalDB.db.transaction("expenditures", "readwrite"); const e = await new Promise(resolve => { tx.objectStore("expenditures").get(id).onsuccess = r => resolve(r.result); }); if(e){ e.postponed = !e.postponed; await PersonalDB.saveExpenditure(e); personalRender(); } };
+  window.personalDeleteIncome = async (id) => { if(id !== "rollover") await PersonalDB.deleteIncome(id); personalRender(); };
+  async function personalCommit() { const title = document.getElementById("personalEntryTitle").value.trim(); const notes = document.getElementById("personalEntryNotes").value.trim(); const amount = parseFloat(document.getElementById("personalEntryAmount").value); const recurrence = document.getElementById("personalMonthlyRadio").checked ? "monthly" : (document.getElementById("personalYearlyRadio").checked ? "yearly" : "onetime"); const postponed = document.getElementById("personalPostponeCheck").checked; let deadline = parseInt(document.getElementById("personalDeadlineMonths").value); if(isNaN(deadline)) deadline=0; if(!title || isNaN(amount) || amount<=0) { alert("title and amount required"); return; } const month = document.getElementById("personalMonth").value || getSystemMonth(); let due = deadline>0 ? addMonths(month, deadline) : null; if(personalEditId !== null) { const tx = PersonalDB.db.transaction("expenditures", "readwrite"); const existing = await new Promise(resolve => { tx.objectStore("expenditures").get(personalEditId).onsuccess = r => resolve(r.result); }); if(existing) { existing.name=title; existing.desc=notes; existing.amount=amount; existing.recurrence=recurrence; existing.postponed=postponed; existing.deadlineMonths=deadline; existing.deadlineDueMonth=due; await PersonalDB.saveExpenditure(existing); personalEditId=null; } } else { await PersonalDB.saveExpenditure({ month, type: personalActiveType, name: title, desc: notes, amount, recurrence, postponed, deadlineMonths: deadline, deadlineDueMonth: due, createdAt: Date.now() }); } document.getElementById("personalEntryTitle").value=""; document.getElementById("personalEntryNotes").value=""; document.getElementById("personalEntryAmount").value=""; document.getElementById("personalDeadlineMonths").value="0"; document.getElementById("personalMonthlyRadio").checked=true; document.getElementById("personalPostponeCheck").checked=false; personalRender(); }
+  async function personalAddIncome() { const name = prompt("source name:"); if(!name) return; const method = prompt("method:"); const amount = parseFloat(prompt("monthly amount:")); if(isNaN(amount)||amount<=0) return; await PersonalDB.saveIncome({ name, method: method||"—", amount }); personalRender(); }
+  async function personalAddSinking() { const name = prompt("goal name (e.g., Vacation):"); if(!name) return; const targetAmount = parseFloat(prompt("target amount:")); if(isNaN(targetAmount)) return; const targetMonth = prompt("target month (YYYY-MM):", getSystemMonth()); if(!targetMonth) return; const monthsLeft = Math.max(1, monthsBetween(getSystemMonth(), targetMonth)); const monthly = targetAmount / monthsLeft; await PersonalDB.saveSinking({ name, targetAmount, targetMonth, monthlyContribution: monthly, createdAt: Date.now() }); personalRender(); }
+  window.personalAddSinkingContribution = async (id) => { const funds = await PersonalDB.getSinking(); const fund = funds.find(f=>f.id==id); if(fund){ const month = document.getElementById("personalMonth").value || getSystemMonth(); await PersonalDB.saveExpenditure({ month, type: "needs", name: `Sinking: ${fund.name}`, desc: `auto contribution`, amount: fund.monthlyContribution, recurrence: "monthly", postponed: false, deadlineMonths: 0, deadlineDueMonth: null, createdAt: Date.now() }); personalRender(); } };
+  window.personalDeleteSinking = async (id) => { await PersonalDB.deleteSinking(id); personalRender(); };
+  async function personalAddSub() { const name = prompt("subscription name:"); if(!name) return; const amount = parseFloat(prompt("monthly cost:")); if(isNaN(amount)) return; await PersonalDB.saveSubscription({ name, amount, active: true }); personalRender(); }
+  window.personalCancelSub = async (id, amount) => { if(confirm(`Cancel subscription and add ${amount.toFixed(2)} to wants target?`)){ await PersonalDB.deleteSubscription(id); personalTargetAmount += amount; localStorage.setItem("personalTargetAmount", personalTargetAmount); document.getElementById("personalWantsAmount").value = personalTargetAmount; personalRender(); } };
+  window.personalDeleteSub = async (id) => { await PersonalDB.deleteSubscription(id); personalRender(); };
+
+  // ==================== BUSINESS RENDER & ACTIONS ====================
+  let businessEditId = null, businessActiveType = "needs", businessTargets = JSON.parse(localStorage.getItem("businessTargets")) || { main: { amount: 0, percent: 30 } }, businessPieChart = null;
+  async function getBusinessRollover(business, currentMonth) { const prev = addMonths(currentMonth, -1); const exp = await BusinessDB.getExpenditures(business, prev); const inc = await BusinessDB.getIncome(business); const incTotal = inc.reduce((s,i)=>s+i.amount,0); const expTotal = exp.filter(e=>!e.postponed).reduce((s,e)=>s+e.amount,0); return Math.max(0, incTotal - expTotal); }
+  async function businessRender() { const biz = BusinessDB.currentBusiness; const month = document.getElementById("businessMonth").value || getSystemMonth(); let incStreams = await BusinessDB.getIncome(biz); const rollover = await getBusinessRollover(biz, month); if(rollover>0) incStreams = [...incStreams, { name: "Rollover Credit", method: "prev surplus", amount: rollover, id: "rollover" }]; document.getElementById("businessIncomeList").innerHTML = incStreams.map(s => `<div class="flex justify-between text-xs border-b py-1"><span>${escapeHtml(s.name)} (${s.method})</span><span>$${s.amount.toFixed(2)}</span><button class="btn-plain text-[10px] px-2" onclick="businessDeleteIncome(${s.id})">del</button></div>`).join(""); const incTotal = incStreams.reduce((s,i)=>s+i.amount,0); const expenditures = await BusinessDB.getExpenditures(biz, month); const needs = expenditures.filter(e=>e.type==="needs" && !e.postponed).reduce((s,e)=>s+e.amount,0); const wants = expenditures.filter(e=>e.type==="wants" && !e.postponed).reduce((s,e)=>s+e.amount,0); const totalExp = needs+wants; const surplus = incTotal - totalExp; document.getElementById("businessTotalIncome").innerHTML = incTotal.toFixed(2); document.getElementById("businessKpiIncome").innerHTML = incTotal.toFixed(2); document.getElementById("businessKpiExpenses").innerHTML = totalExp.toFixed(2); document.getElementById("businessKpiSurplus").innerHTML = surplus.toFixed(2); document.getElementById("businessNeedsTotal").innerHTML = needs.toFixed(2); document.getElementById("businessWantsActual").innerHTML = wants.toFixed(2); document.getElementById("businessNeedsSum").innerHTML = needs.toFixed(2); document.getElementById("businessWantsSum").innerHTML = wants.toFixed(2); document.getElementById("businessPostponedSum").innerHTML = expenditures.filter(e=>e.postponed).reduce((s,e)=>s+e.amount,0).toFixed(2); const currentEntries = expenditures.filter(e=>e.type===businessActiveType); document.getElementById("businessEntryCount").innerHTML = currentEntries.length; const tbody = document.getElementById("businessLedgerBody"); tbody.innerHTML = ""; currentEntries.forEach(e=>{ const row = tbody.insertRow(); row.insertCell(0).innerHTML=e.name; row.insertCell(1).innerHTML=e.desc||""; row.insertCell(2).innerHTML=e.amount.toFixed(2); row.insertCell(3).innerHTML=e.deadlineMonths?e.deadlineMonths+"m":"—"; row.insertCell(4).innerHTML=e.postponed?"⏸":"active"; row.insertCell(5).innerHTML=`<button class="btn-plain text-[11px] px-2" onclick="businessEditEntry(${e.id})">edit</button><button class="btn-plain text-[11px] px-2 ml-1" onclick="businessDeleteEntry(${e.id})">del</button>`; }); if(businessPieChart) businessPieChart.destroy(); businessPieChart = new Chart(document.getElementById("businessPieChart"), { type: "pie", data: { labels: ["needs","wants"], datasets: [{ data: [needs,wants], backgroundColor: ["#b8aa98","#9e8c7a"] }] } }); }
+  window.businessDeleteIncome = async (id) => { if(id !== "rollover") await BusinessDB.deleteIncome(id); businessRender(); };
+  async function businessCommit() { const title = document.getElementById("businessEntryTitle").value.trim(); const notes = document.getElementById("businessEntryNotes").value.trim(); const amount = parseFloat(document.getElementById("businessEntryAmount").value); const recurrence = document.querySelector('input[name="businessRecurrence"]:checked').value; const postponed = document.getElementById("businessPostponeCheck").checked; let deadline = parseInt(document.getElementById("businessDeadlineMonths").value); if(isNaN(deadline)) deadline=0; if(!title || isNaN(amount) || amount<=0) return; const month = document.getElementById("businessMonth").value || getSystemMonth(); let due = deadline>0 ? addMonths(month, deadline) : null; if(businessEditId){ const tx = BusinessDB.db.transaction("expenditures","readwrite"); const existing = await new Promise(resolve=>{ tx.objectStore("expenditures").get(businessEditId).onsuccess=r=>resolve(r.result); }); if(existing){ existing.name=title; existing.desc=notes; existing.amount=amount; existing.recurrence=recurrence; existing.postponed=postponed; existing.deadlineMonths=deadline; existing.deadlineDueMonth=due; await BusinessDB.saveExpenditure(existing); businessEditId=null; } } else { await BusinessDB.saveExpenditure({ business: BusinessDB.currentBusiness, month, type: businessActiveType, name: title, desc: notes, amount, recurrence, postponed, deadlineMonths: deadline, deadlineDueMonth: due }); } document.getElementById("businessEntryTitle").value=""; document.getElementById("businessEntryNotes").value=""; document.getElementById("businessEntryAmount").value=""; businessRender(); }
+  window.businessEditEntry = async (id) => { businessEditId = id; const tx = BusinessDB.db.transaction("expenditures","readonly"); const e = await new Promise(resolve=>{ tx.objectStore("expenditures").get(id).onsuccess=r=>resolve(r.result); }); if(e){ document.getElementById("businessEntryTitle").value=e.name; document.getElementById("businessEntryNotes").value=e.desc||""; document.getElementById("businessEntryAmount").value=e.amount; document.getElementById("businessDeadlineMonths").value=e.deadlineMonths||0; if(e.recurrence==="monthly") document.getElementById("businessMonthlyRadio").checked=true; else if(e.recurrence==="yearly") document.getElementById("businessYearlyRadio").checked=true; else document.getElementById("businessOnetimeRadio").checked=true; document.getElementById("businessPostponeCheck").checked=e.postponed||false; } };
+  window.businessDeleteEntry = async (id) => { await BusinessDB.deleteExpenditure(id); if(businessEditId===id) businessEditId=null; businessRender(); };
+  async function businessRenderSelector() { const businesses = await BusinessDB.getBusinesses(); document.getElementById("businessSelector").innerHTML = businesses.map(b => `<button class="business-tab px-3 py-1 text-sm ${b===BusinessDB.currentBusiness ? 'active bg-[#f5f0ea]' : ''}" onclick="businessSwitch('${b}')">${b}</button>`).join(""); document.getElementById("currentBusinessLabel").innerText = BusinessDB.currentBusiness; document.getElementById("businessTargetLabel").innerText = BusinessDB.currentBusiness; const t = businessTargets[BusinessDB.currentBusiness]||{amount:0,percent:30}; document.getElementById("businessWantsAmount").value=t.amount||""; document.getElementById("businessWantsPercent").value=t.percent; }
+  window.businessSwitch = async (biz) => { BusinessDB.currentBusiness = biz; await businessRenderSelector(); businessRender(); };
+  async function businessAdd() { let n = prompt("business name:"); if(n && n.trim() && !(await BusinessDB.getBusinesses()).includes(n.trim())) { await BusinessDB.addBusiness(n.trim()); if(!businessTargets[n.trim()]) businessTargets[n.trim()] = { amount:0, percent:30 }; localStorage.setItem("businessTargets", JSON.stringify(businessTargets)); await businessRenderSelector(); } }
+  async function businessRename() { let nn = prompt("new name:"); if(nn && nn.trim() && nn !== BusinessDB.currentBusiness) { await BusinessDB.renameBusiness(BusinessDB.currentBusiness, nn.trim()); businessTargets[nn.trim()] = businessTargets[BusinessDB.currentBusiness]; delete businessTargets[BusinessDB.currentBusiness]; localStorage.setItem("businessTargets", JSON.stringify(businessTargets)); BusinessDB.currentBusiness = nn.trim(); await businessRenderSelector(); businessRender(); } }
+  async function businessDelete() { const bs = await BusinessDB.getBusinesses(); if(bs.length===1) { alert("cannot delete last business"); return; } if(confirm(`delete ${BusinessDB.currentBusiness}?`)) { await BusinessDB.deleteBusiness(BusinessDB.currentBusiness); delete businessTargets[BusinessDB.currentBusiness]; localStorage.setItem("businessTargets", JSON.stringify(businessTargets)); const remaining = await BusinessDB.getBusinesses(); BusinessDB.currentBusiness = remaining[0]; await businessRenderSelector(); businessRender(); } }
+  function businessApplyTarget() { const amt = parseFloat(document.getElementById("businessWantsAmount").value); const pct = parseFloat(document.getElementById("businessWantsPercent").value); if(!isNaN(amt)) businessTargets[BusinessDB.currentBusiness] = { amount: amt, percent: isNaN(pct)?30:pct }; else if(!isNaN(pct)) businessTargets[BusinessDB.currentBusiness] = { amount: businessTargets[BusinessDB.currentBusiness]?.amount||0, percent: pct }; localStorage.setItem("businessTargets", JSON.stringify(businessTargets)); businessRender(); }
+
+  // ==================== BACKUP & RESTORE ====================
+  async function backupAll() { const personalInc = await PersonalDB.getIncome(); const personalExp = await PersonalDB.getAllExpenditures(); const personalSink = await PersonalDB.getSinking(); const personalSub = await PersonalDB.getSubscriptions(); const businesses = await BusinessDB.getBusinesses(); let businessInc = [], businessExp = []; for(let b of businesses){ businessInc.push(...await BusinessDB.getIncome(b)); businessExp.push(...await BusinessDB.getAllExpenditures(b)); } const backup = { version: 2, personal: { income: personalInc, expenditures: personalExp, sinking: personalSink, subscriptions: personalSub, targetAmount: personalTargetAmount, targetPercent: personalTargetPercent }, business: { businesses, income: businessInc, expenditures: businessExp, targets: businessTargets } }; const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `omni_backup_${getSystemMonth()}.json`; a.click(); URL.revokeObjectURL(a.href); }
+  async function restoreBackup(file) { const text = await file.text(); const data = JSON.parse(text); if(data.version && data.personal && data.business) { const clearPersonal = async () => { const tx = PersonalDB.db.transaction(["income","expenditures","sinking","subscriptions"], "readwrite"); tx.objectStore("income").clear(); tx.objectStore("expenditures").clear(); tx.objectStore("sinking").clear(); tx.objectStore("subscriptions").clear(); await tx.complete; }; await clearPersonal(); for(let inc of data.personal.income) await PersonalDB.saveIncome(inc); for(let exp of data.personal.expenditures) await PersonalDB.saveExpenditure(exp); for(let sink of data.personal.sinking) await PersonalDB.saveSinking(sink); for(let sub of data.personal.subscriptions) await PersonalDB.saveSubscription(sub); personalTargetAmount = data.personal.targetAmount; personalTargetPercent = data.personal.targetPercent; localStorage.setItem("personalTargetAmount", personalTargetAmount); localStorage.setItem("personalTargetPercent", personalTargetPercent); const txBus = BusinessDB.db.transaction(["businesses","income","expenditures"], "readwrite"); txBus.objectStore("businesses").clear(); txBus.objectStore("income").clear(); txBus.objectStore("expenditures").clear(); await txBus.complete; for(let b of data.business.businesses) await BusinessDB.addBusiness(b); for(let inc of data.business.income) await BusinessDB.saveIncome(inc); for(let exp of data.business.expenditures) await BusinessDB.saveExpenditure(exp); businessTargets = data.business.targets; localStorage.setItem("businessTargets", JSON.stringify(businessTargets)); BusinessDB.currentBusiness = data.business.businesses[0] || "main"; await businessRenderSelector(); personalRender(); businessRender(); alert("Restore complete!"); } else alert("Invalid backup file"); }
+
+  // ==================== INIT ====================
+  (async function() {
+    await PersonalDB.open(); await BusinessDB.open(); await businessRenderSelector();
+    document.getElementById("systemMonthDisplay").innerText = getSystemMonth();
+    document.getElementById("personalMonth").value = getSystemMonth(); document.getElementById("businessMonth").value = getSystemMonth();
+    document.getElementById("personalWantsAmount").value = personalTargetAmount||""; document.getElementById("personalWantsPercent").value = personalTargetPercent;
+    document.getElementById("personalNeedsBtn").onclick = () => { personalActiveType="needs"; document.getElementById("personalActiveType").innerText="needs"; personalRender(); };
+    document.getElementById("personalWantsBtn").onclick = () => { personalActiveType="wants"; document.getElementById("personalActiveType").innerText="wants"; personalRender(); };
+    document.getElementById("personalCommitBtn").onclick = personalCommit; document.getElementById("personalAbortBtn").onclick = () => { personalEditId=null; document.getElementById("personalEntryTitle").value=""; document.getElementById("personalEntryNotes").value=""; document.getElementById("personalEntryAmount").value=""; };
+    document.getElementById("personalAddIncomeBtn").onclick = personalAddIncome; document.getElementById("personalAddSinkingBtn").onclick = personalAddSinking; document.getElementById("personalAddSubBtn").onclick = personalAddSub;
+    document.getElementById("personalJumpToCurrent").onclick = () => { document.getElementById("personalMonth").value = getSystemMonth(); personalRender(); };
+    document.getElementById("personalApplyTargetBtn").onclick = () => { personalTargetAmount = parseFloat(document.getElementById("personalWantsAmount").value)||0; personalTargetPercent = parseFloat(document.getElementById("personalWantsPercent").value)||30; localStorage.setItem("personalTargetAmount", personalTargetAmount); localStorage.setItem("personalTargetPercent", personalTargetPercent); personalRender(); };
+    document.getElementById("personalResetTargetBtn").onclick = () => { personalTargetAmount=0; personalTargetPercent=30; document.getElementById("personalWantsAmount").value=""; document.getElementById("personalWantsPercent").value="30"; localStorage.setItem("personalTargetAmount",0); localStorage.setItem("personalTargetPercent",30); personalRender(); };
+    document.getElementById("personalPdfBtn").onclick = async () => { const { jsPDF } = window.jspdf; const doc = new jsPDF(); const month = document.getElementById("personalMonth").value; const exp = await PersonalDB.getExpenditures(month); const inc = await PersonalDB.getIncome(); const incTot = inc.reduce((s,i)=>s+i.amount,0); const active = exp.filter(e=>!e.postponed); const tn = active.filter(e=>e.type==="needs").reduce((a,b)=>a+b.amount,0); const tw = active.filter(e=>e.type==="wants").reduce((a,b)=>a+b.amount,0); doc.text("PERSONAL STATEMENT",15,20); doc.text(`month: ${month}`,15,30); doc.text(`income: ${incTot.toFixed(2)} | expenses: ${(tn+tw).toFixed(2)}`,15,40); let y=55; doc.text("INCOME",15,y); y+=6; inc.forEach(i=>{doc.text(`- ${i.name} (${i.method}) : ${i.amount.toFixed(2)}`,18,y); y+=5;}); y+=5; doc.text("EXPENSES",15,y); y+=6; active.forEach(i=>{doc.text(`- ${i.name} [${i.type}] : ${i.amount.toFixed(2)}`,18,y); y+=5;}); doc.save(`personal_${month}.pdf`); };
+    document.getElementById("personalExportCsv").onclick = async () => { const month = document.getElementById("personalMonth").value; const ex = await PersonalDB.getExpenditures(month); let csv = "type,name,description,amount,recurrence,postponed,deadlineMonths\n"; ex.forEach(e=>csv+=`${e.type},${e.name},${e.desc||""},${e.amount},${e.recurrence},${e.postponed},${e.deadlineMonths||0}\n`); const blob = new Blob([csv], {type:"text/csv"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `personal_${month}.csv`; a.click(); URL.revokeObjectURL(a.href); };
+    document.getElementById("businessNeedsBtn").onclick = () => { businessActiveType="needs"; document.getElementById("businessActiveType").innerText="needs"; businessRender(); };
+    document.getElementById("businessWantsBtn").onclick = () => { businessActiveType="wants"; document.getElementById("businessActiveType").innerText="wants"; businessRender(); };
+    document.getElementById("businessCommitBtn").onclick = businessCommit; document.getElementById("businessAbortBtn").onclick = () => { businessEditId=null; document.getElementById("businessEntryTitle").value=""; document.getElementById("businessEntryNotes").value=""; document.getElementById("businessEntryAmount").value=""; };
+    document.getElementById("businessAddIncomeBtn").onclick = async () => { const name = prompt("income source:"); if(!name) return; const method = prompt("method:"); const amount = parseFloat(prompt("amount:")); if(isNaN(amount)) return; await BusinessDB.saveIncome({ business: BusinessDB.currentBusiness, name, method: method||"—", amount }); businessRender(); };
+    document.getElementById("businessJumpToCurrent").onclick = () => { document.getElementById("businessMonth").value = getSystemMonth(); businessRender(); };
+    document.getElementById("businessApplyTargetBtn").onclick = businessApplyTarget; document.getElementById("businessAddBtn").onclick = businessAdd; document.getElementById("businessRenameBtn").onclick = businessRename; document.getElementById("businessDeleteBtn").onclick = businessDelete; document.getElementById("businessExportCsv").onclick = async () => { const month = document.getElementById("businessMonth").value; const ex = await BusinessDB.getExpenditures(BusinessDB.currentBusiness, month); let csv = "type,name,description,amount,recurrence,postponed,deadlineMonths\n"; ex.forEach(e=>csv+=`${e.type},${e.name},${e.desc||""},${e.amount},${e.recurrence},${e.postponed},${e.deadlineMonths||0}\n`); const blob = new Blob([csv], {type:"text/csv"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${BusinessDB.currentBusiness}_${month}.csv`; a.click(); URL.revokeObjectURL(a.href); };
+    document.getElementById("backupBtn").onclick = backupAll; document.getElementById("restoreBtn").onclick = () => document.getElementById("restoreFile").click(); document.getElementById("restoreFile").onchange = async (e) => { if(e.target.files.length) await restoreBackup(e.target.files[0]); e.target.value=""; };
+    document.getElementById("personalPageBtn").onclick = () => { document.getElementById("personalPage").style.display="block"; document.getElementById("businessPage").style.display="none"; document.getElementById("personalPageBtn").classList.add("active"); document.getElementById("businessPageBtn").classList.remove("active"); personalRender(); };
+    document.getElementById("businessPageBtn").onclick = () => { document.getElementById("personalPage").style.display="none"; document.getElementById("businessPage").style.display="block"; document.getElementById("businessPageBtn").classList.add("active"); document.getElementById("personalPageBtn").classList.remove("active"); businessRender(); };
+    personalRender(); businessRender();
+  })();
+</script>
+</body>
+</html>
